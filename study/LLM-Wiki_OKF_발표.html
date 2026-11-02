@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM-Wiki &amp; OKF 기술 조사</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+  :root {
+    --ink: #17202e;
+    --ink-2: #4a5568;
+    --ink-3: #7a8494;
+    --paper: #f7f6f2;
+    --paper-2: #ecebe5;
+    --card: #fffefb;
+    --line: #dcdad2;
+    --wiki: #2f5bd3;      /* LLM-Wiki */
+    --wiki-soft: #e4ebfb;
+    --okf: #c8611c;       /* OKF */
+    --okf-soft: #f8e7da;
+    --good: #2d7a4f;
+    --dark: #121a27;
+    --dark-ink: #eef0f4;
+    --dark-ink-2: #aab3c2;
+    --mono: "JetBrains Mono", Consolas, "D2Coding", monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: #0e131c;
+    color: var(--ink);
+    font-family: Pretendard, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+    overflow: hidden;
+    word-break: keep-all;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* 16:9 stage scaled to the window */
+  #viewport { position: fixed; inset: 0; overflow: hidden; }
+  #stage { width: 1600px; height: 900px; position: absolute; left: 50%; top: 50%; overflow: hidden;
+    transform: translate(-50%, -50%); transform-origin: center center; }
+  #track { display: flex; height: 100%; transition: transform .55s cubic-bezier(.65,.05,.25,1); }
+  .slide {
+    flex: 0 0 1600px; height: 900px; position: relative;
+    background: var(--paper); padding: 88px 104px 96px;
+    display: flex; flex-direction: column;
+  }
+  .slide.alt { background: var(--paper-2); }
+  .slide.dark { background: var(--dark); color: var(--dark-ink); }
+
+  /* type scale: 88 / 52 / 34 / 26 / 21 */
+  .eyebrow { font-size: 21px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--wiki); margin-bottom: 18px; }
+  .eyebrow.okf { color: var(--okf); }
+  h1 { font-size: 88px; font-weight: 800; line-height: 1.08; letter-spacing: -.02em; }
+  h2 { font-size: 52px; font-weight: 750; line-height: 1.15; letter-spacing: -.015em; margin-bottom: 40px; }
+  h3 { font-size: 30px; font-weight: 700; line-height: 1.25; margin-bottom: 12px; }
+  p, li { font-size: 24px; line-height: 1.55; color: var(--ink-2); }
+  .dark p, .dark li { color: var(--dark-ink-2); }
+  b, strong { color: var(--ink); font-weight: 700; }
+  .dark b { color: var(--dark-ink); }
+  code, .mono { font-family: var(--mono); font-size: .92em; }
+  .w { color: var(--wiki); } .o { color: var(--okf); }
+  .fill { flex: 1; }
+
+  .grid { display: grid; gap: 28px; }
+  .g2 { grid-template-columns: 1fr 1fr; }
+  .g3 { grid-template-columns: repeat(3, 1fr); }
+  .g4 { grid-template-columns: repeat(4, 1fr); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 32px 34px; }
+  .alt .card { background: #faf9f5; }
+  .card .num { font-size: 21px; font-weight: 800; color: var(--ink-3); margin-bottom: 14px; font-variant-numeric: tabular-nums; }
+  .card.wiki { border-top: 6px solid var(--wiki); }
+  .card.okf { border-top: 6px solid var(--okf); }
+  .tag { display: inline-block; font-size: 19px; font-weight: 700; padding: 5px 14px; border-radius: 999px; }
+  .tag.wiki { background: var(--wiki-soft); color: var(--wiki); }
+  .tag.okf { background: var(--okf-soft); color: var(--okf); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 22px; }
+  th, td { text-align: left; padding: 13px 18px; border-bottom: 1px solid var(--line); vertical-align: top; line-height: 1.4; }
+  th { font-size: 20px; color: var(--ink-3); font-weight: 700; letter-spacing: .02em; border-bottom: 2px solid var(--ink); }
+  td:first-child { font-weight: 700; color: var(--ink); white-space: nowrap; }
+  td { color: var(--ink-2); }
+
+  pre {
+    font-family: var(--mono); font-size: 20px; line-height: 1.55;
+    background: #1b2433; color: #dfe5ee; padding: 28px 32px; border-radius: 16px; white-space: pre; overflow: hidden;
+  }
+  pre .k { color: #f0a46b; } pre .c { color: #7d8a9e; } pre .s { color: #9cc3ff; } pre .h { color: #ffd479; font-weight: 700; }
+
+  .quote { font-size: 46px; font-weight: 700; line-height: 1.3; letter-spacing: -.01em; }
+  .quote-en { font-size: 24px; color: var(--ink-3); margin-top: 22px; font-style: italic; }
+  .dark .quote-en { color: var(--dark-ink-2); }
+
+  /* footer */
+  .foot { position: absolute; left: 104px; right: 104px; bottom: 36px; display: flex; justify-content: space-between; font-size: 18px; color: var(--ink-3); }
+  .dark .foot { color: #6f7a8c; }
+
+  /* chrome */
+  #progress { position: absolute; left: 0; top: 0; height: 5px; background: var(--wiki); transition: width .55s; z-index: 5; }
+  .nav { position: fixed; top: 50%; transform: translateY(-50%); width: 56px; height: 56px; border-radius: 50%; border: 0;
+    background: rgba(255,255,255,.12); color: #fff; font-size: 26px; cursor: pointer; opacity: .25; transition: opacity .2s; z-index: 10; }
+  .nav:hover { opacity: .9; }
+  #prev { left: 14px; } #next { right: 14px; }
+  #hint { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); color: #8893a5; font-size: 14px; z-index: 10; transition: opacity 1s; }
+
+  /* diagrams */
+  .layers { display: flex; flex-direction: column; gap: 14px; }
+  .layer { display: grid; grid-template-columns: 90px 1fr 300px; align-items: center; gap: 24px; padding: 26px 32px; border-radius: 16px; }
+  .layer .n { font-size: 44px; font-weight: 800; }
+  .layer h3 { margin: 0; }
+  .layer p { font-size: 22px; }
+  .layer .who { font-size: 21px; font-weight: 700; text-align: right; }
+  .flow { display: flex; align-items: stretch; gap: 0; }
+  .flow .card { flex: 1; }
+  .arrow { flex: 0 0 64px; display: grid; place-items: center; font-size: 36px; color: var(--ink-3); }
+  .timeline { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; position: relative; margin-top: 10px; }
+  .timeline::before { content: ""; position: absolute; left: 0; right: 0; top: 23px; height: 3px; background: var(--line); }
+  .tl { position: relative; padding-right: 40px; }
+  .tl .dot { width: 48px; height: 48px; border-radius: 50%; border: 6px solid var(--paper); position: relative; margin-bottom: 26px; }
+  .tl .when { font-size: 22px; font-weight: 800; color: var(--ink-3); margin-bottom: 6px; }
+  .trust { display: flex; flex-direction: column; gap: 16px; }
+  .trust .row { display: grid; grid-template-columns: 300px 1fr; gap: 24px; align-items: center; padding: 22px 28px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); }
+  .meter { display: flex; gap: 6px; margin-top: 8px; }
+  .meter i { width: 46px; height: 10px; border-radius: 5px; background: var(--line); }
+  .meter i.on { background: var(--okf); }
+  .big { font-size: 120px; font-weight: 800; line-height: 1; letter-spacing: -.03em; }
+
+  @media print {
+    body { overflow: visible; background: #fff; }
+    #viewport { position: static; display: block; }
+    #stage { position: static; transform: none !important; width: auto; height: auto; overflow: visible; }
+    #track { display: block; transform: none !important; }
+    .slide { page-break-after: always; }
+    .nav, #hint, #progress { display: none; }
+    @page { size: 1600px 900px; margin: 0; }
+  }
+</style>
+</head>
+<body>
+<div id="viewport">
+<div id="stage">
+<div id="progress"></div>
+<div id="track">
+
+<!-- 1. Cover -->
+<section class="slide dark">
+  <div class="fill"></div>
+  <div class="eyebrow" style="color:#7fa2ff">기술 조사 · 08 송예지</div>
+  <h1>LLM-Wiki <span style="color:#6e7a8e;font-weight:500">&amp;</span> OKF</h1>
+  <p style="font-size:34px;margin-top:24px;color:var(--dark-ink)">LLM이 관리하는 위키, 그리고 그 위키를 주고받는 공통 형식</p>
+  <div class="fill"></div>
+  <div style="display:flex;gap:16px">
+    <span class="tag wiki">LLM-Wiki = 패턴(아이디어)</span>
+    <span class="tag okf">OKF = 파일 형식 표준(스펙)</span>
+  </div>
+  <div class="foot"><span>Physical AI 연구원</span><span>2026-10</span></div>
+</section>
+
+<!-- 2. One-liner + timeline -->
+<section class="slide">
+  <div class="eyebrow">한눈에 보기</div>
+  <h2>아이디어에서 표준까지, 두 달</h2>
+  <div class="grid g2" style="margin-bottom:64px">
+    <div class="card wiki">
+      <span class="tag wiki">LLM-Wiki</span>
+      <p style="margin-top:16px;font-size:26px">LLM이 원본 문서를 읽고 <b>Markdown 위키를 직접 쓰고 계속 관리</b>하게 하는 지식 관리 패턴</p>
+    </div>
+    <div class="card okf">
+      <span class="tag okf">OKF · Open Knowledge Format</span>
+      <p style="margin-top:16px;font-size:26px">그 위키를 <b>어떤 도구·에이전트끼리도 주고받을 수 있게</b> 정한 파일 형식 표준</p>
+    </div>
+  </div>
+  <div class="timeline">
+    <div class="tl"><div class="dot" style="background:var(--wiki)"></div><div class="when">2026.04</div><h3>LLM-Wiki 공개</h3><p>Karpathy · “LLM이 위키를 관리하자”</p></div>
+    <div class="tl"><div class="dot" style="background:var(--okf)"></div><div class="when">2026.06</div><h3>OKF v0.1</h3><p>Google Cloud · “이 규칙으로 저장하자”</p></div>
+    <div class="tl"><div class="dot" style="background:var(--okf)"></div><div class="when">현재</div><h3>OKF v0.2</h3><p>출처·신뢰도·유효기간 추가 · “누가 쓰고 누가 확인했나”</p></div>
+  </div>
+  <div class="foot"><span>LLM-Wiki &amp; OKF</span><span class="pg"></span></div>
+</section>
+
+<!-- 3. Problem -->
+<section class="slide">
+  <div class="eyebrow">1 · LLM-Wiki 배경</div>
+  <h2>지식 관리의 두 가지 문제</h2>
+  <div class="grid g2 fill">
+    <div class="card">
+      <div class="num">문제 ①</div>
+      <h3>사람이 관리하는 위키는 방치된다</h3>
+      <p style="margin:18px 0 22px">문서가 늘수록 링크·목차·관련 문서 등 <b>갱신할 곳이 가치보다 빠르게</b> 늘어난다.</p>
+      <p style="font-size:22px;line-height:2;color:var(--ink-3)">만든다 → 늘어난다 → 귀찮아진다 →<br>아무도 안 고친다 → 낡는다 → <b style="color:var(--okf)">아무도 안 본다</b></p>
+    </div>
+    <div class="card">
+      <div class="num">문제 ②</div>
+      <h3>RAG는 지식이 쌓이지 않는다</h3>
+      <p style="margin:18px 0 22px">질문 → 원본 조각 검색 → LLM → 답변. <b>매번 처음부터</b> 다시 찾는다.</p>
+      <ul style="padding-left:26px">
+        <li><b>매번 재발견</b> — 같은 걸 또 찾고 또 조합</li>
+        <li><b>축적 없음</b> — 100번 물어도 정리된 지식은 0</li>
+        <li><b>조각 단위</b> — 종합·모순 확인을 즉석에서</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>LLM-Wiki &amp; OKF</span><span class="pg"></span></div>
+</section>
+
+<!-- 4. Core idea -->
+<section class="slide dark">
+  <div class="eyebrow" style="color:#7fa2ff">1 · 핵심 아이디어</div>
+  <div class="fill"></div>
+  <p class="quote" style="color:var(--dark-ink)">지식은 <span style="color:#7fa2ff">한 번 정리(컴파일)</span>해 두고<br>계속 최신으로 유지한다.<br>질문할 때마다 다시 만들지 않는다.</p>
+  <p class="quote-en">“The knowledge is compiled once and then kept current, not re-derived on every query.” — Andrej Karpathy</p>
+  <div class="fill"></div>
+  <div class="grid g2" style="gap:40px">
+    <div><h3 style="color:var(--dark-ink)">왜 LLM이면 되나?</h3><p>“LLM은 지루해하지 않고, 링크 갱신을 잊지 않으며, 한 번에 파일 15개도 고칠 수 있다.”</p></div>
+    <div><h3 style="color:var(--dark-ink)">역할 분담</h3><p><b>사람</b> 원본 고르기 · 방향 · 질문 · 사실 판단<br><b>LLM</b> 나머지 전부 — 요약 · 정리 · 링크 · 갱신 · 점검</p></div>
+  </div>
+  <div class="foot"><span>뿌리: Vannevar Bush, Memex (1945) — “누가 링크를 유지하나?” → LLM이 유지한다</span><span class="pg"></span></div>
+</section>
+
+<!-- 5. 3 layers -->
+<section class="slide">
+  <div class="eyebrow">2 · 개념과 구조</div>
+  <h2>3개 층 구조</h2>
+  <div class="layers">
+    <div class="layer" style="background:#efe9fb">
+      <div class="n" style="color:#6b4bc4">③</div>
+      <div><h3>Schema · 규칙</h3><p><code>CLAUDE.md</code> / <code>AGENTS.md</code> — 위키를 어떻게 쓰고 관리할지</p></div>
+      <div class="who" style="color:#6b4bc4">사람 + LLM이 함께 다듬음</div>
+    </div>
+    <div class="layer" style="background:var(--wiki-soft)">
+      <div class="n w">②</div>
+      <div><h3>Wiki · 위키</h3><p>LLM이 쓴 Markdown 문서 — 요약 · 엔티티 · 개념 · 비교 · 종합</p></div>
+      <div class="who w">LLM이 쓰고, 사람은 읽음</div>
+    </div>
+    <div class="layer" style="background:#e7e5dd">
+      <div class="n" style="color:var(--ink-2)">①</div>
+      <div><h3>Raw sources · 원본</h3><p>논문 · 기사 · 회의록 … 사실의 기준(source of truth)</p></div>
+      <div class="who" style="color:var(--ink-2)">사람이 모음 · 절대 수정 안 함</div>
+    </div>
+  </div>
+  <div class="fill"></div>
+  <div class="grid g2">
+    <p><b>원본을 고치지 않는 이유</b> — 위키가 틀려도 언제든 원본으로 돌아가 다시 만들 수 있게.</p>
+    <p><b>특별한 파일 2개</b> — <code>index.md</code> 내용 중심 목차(LLM이 가장 먼저 읽음), <code>log.md</code> 시간순 작업 기록.</p>
+  </div>
+  <div class="foot"><span>LLM-Wiki &amp; OKF</span><span class="pg"></span></div>
+</section>
+
+<!-- 6. Ingest Query Lint -->
+<section class="slide alt">
+  <div class="eyebrow">3 · 동작 방식</div>
+  <h2>Ingest · Query · Lint</h2>
+  <div class="grid g3">
+    <div class="card wiki">
+      <div class="num">INGEST · 넣기</div>
+      <h3>위키가 넓어진다</h3>
+      <p>새 원본을 읽고 요약 작성 → 관련 페이지 갱신 → <code>index.md</code> 등록 → <code>log.md</code> 기록</p>
+      <p style="margin-top:14px;font-size:21px;color:var(--ink-3)">원본 1개가 페이지 10~15개에 영향</p>
+    </div>
+    <div class="card wiki">
+      <div class="num">QUERY · 묻기</div>
+      <h3>위키가 깊어진다</h3>
+      <p><code>index.md</code>부터 읽고 관련 페이지로 → <b>출처와 함께</b> 답변 → 좋은 답은 <b>새 페이지로 저장</b></p>
+      <p style="margin-top:14px;font-size:21px;color:var(--ink-3)">답변이 채팅에 묻히지 않고 위키로 돌아감</p>
+    </div>
+    <div class="card wiki">
+      <div class="num">LINT · 점검</div>
+      <h3>위키가 건강해진다</h3>
+      <p>모순 · 오래된 주장 · 고아 페이지 · 빠진 개념 · 빠진 링크 · 정보 공백을 주기적으로 찾음</p>
+      <p style="margin-top:14px;font-size:21px;color:var(--ink-3)">구조 문제만 찾음 — 사실 판단은 사람 몫</p>
+    </div>
+  </div>
+  <div class="fill"></div>
+  <pre><span class="c"># log.md — 같은 머리말 형식이라 grep 한 줄로 최근 기록 확인</span>
+<span class="h">## [2026-04-02] ingest</span> | 1장 - 그림자의 과거
+<span class="h">## [2026-04-02] query</span>  | 간달프는 왜 반지를 받지 않았나
+<span class="h">## [2026-04-03] lint</span>   | 고아 페이지 2개, 모순 1건 발견</pre>
+  <div class="foot"><span>LLM-Wiki &amp; OKF</span><span class="pg"></span></div>
+</section>
+
+<!-- 7. Use cases & tools -->
+<section class="slide" data-skip>
+  <div class="eyebrow">4 · 활용 사례와 도구</div>
+  <h2>“Obsidian은 IDE, LLM은 프로그래머, 위키는 코드베이스”</h2>
+  <div class="grid g3" style="margin-bottom:36px">
+    <div class="card"><div class="num">쓰는 쪽</div><h3>LLM 에이전트</h3><p>Claude Code, Codex 등. <code>CLAUDE.md</code> / <code>AGENTS.md</code>를 Schema로 사용</p></div>
+    <div class="card"><div class="num">보는 쪽</div><h3>Obsidian</h3><p>그래프 뷰로 허브·고아 페이지 확인, Web Clipper로 원본 수집, Dataview로 조회</p></div>
+    <div class="card"><div class="num">이력 · 확장</div><h3>Git · qmd · Marp</h3><p>변경 이력과 협업은 Git, 커지면 검색 엔진(qmd), 발표 자료는 Marp</p></div>
+  </div>
+  <table>
+    <tr><th style="width:18%">분야</th><th style="width:40%">넣는 원본</th><th>만들어지는 위키</th></tr>
+    <tr><td>연구</td><td>논문·자료 (몇 주~몇 달)</td><td>주제별 정리 + 계속 발전하는 가설</td></tr>
+    <tr><td>회사·팀</td><td>Slack 스레드, 회의록, 프로젝트 문서</td><td>LLM이 관리하는 사내 위키</td></tr>
+    <tr><td>개인·독서</td><td>일기, 기사, 책 한 장씩</td><td>“나에 대한 위키”, 팬 위키 형태</td></tr>
+  </table>
+  <div class="foot"><span>Karpathy 본인 사례: 한 주제 위키가 문서 약 100개 · 약 40만 단어 (언론 보도 기준)</span><span class="pg"></span></div>
+</section>
+
+<!-- 8. vs RAG -->
+<section class="slide">
+  <div class="eyebrow">5 · RAG와 비교</div>
+  <h2>경쟁이 아니라 역할이 다르다</h2>
+  <table style="font-size:22px">
+    <tr><th style="width:22%">구분</th><th style="width:39%">RAG</th><th style="width:39%" class="w">LLM-Wiki</th></tr>
+    <tr><td>처리 시점</td><td>질문할 때마다 검색·조합</td><td>원본이 들어올 때 미리 정리</td></tr>
+    <tr><td>저장 형태</td><td>청크 + 임베딩 벡터 (사람이 못 읽음)</td><td>사람이 읽고 고치는 Markdown</td></tr>
+    <tr><td>지식 축적</td><td>쌓이지 않음 — 답은 채팅에 묻힘</td><td><b class="w">쌓임</b> — 답변까지 위키에 저장</td></tr>
+    <tr><td>인프라</td><td>임베딩 모델 + 벡터 DB</td><td>파일 + LLM (중간 규모까지)</td></tr>
+    <tr><td>대규모 확장</td><td><b>강함</b> — 문서 수백만 개</td><td>커지면 검색 엔진 추가 필요</td></tr>
+    <tr><td>오류 전파</td><td>답변 하나만 틀림</td><td><b class="o">정리 오류가 위키에 남아 계속 영향</b></td></tr>
+  </table>
+  <div class="fill"></div>
+  <p style="font-size:28px"><b>정리:</b> 위키는 “정리된 지식”, 검색은 “그 안에서 찾기”. 규모가 커지면 둘을 함께 쓴다.</p>
+  <div class="foot"><span>LLM-Wiki &amp; OKF</span><span class="pg"></span></div>
+</section>
+
+<!-- 9. Limits -> OKF -->
+<section class="slide alt">
+  <div class="eyebrow">5 · 한계, 그리고 OKF로</div>
+  <h2>패턴만 있고 형식이 없다</h2>
+  <div style="display:grid;grid-template-columns:1fr 64px 1fr;gap:18px 0;align-items:stretch">
+    <div class="card wiki" style="padding:24px 30px"><h3 style="margin:0">① 형식 표준이 없음</h3><p>폴더·페이지·필드가 위키마다 달라 서로 호환 안 됨</p></div>
+    <div class="arrow">→</div>
+    <div class="card okf" style="padding:24px 30px"><h3 style="margin:0">공통 파일 형식</h3><p>Markdown + YAML, 필수 필드는 <code>type</code> 하나</p></div>
+
+    <div class="card wiki" style="padding:24px 30px"><h3 style="margin:0">④ 출처·신뢰도 표시 부족</h3><p>AI가 썼는지, 사람이 확인했는지, 언제까지 유효한지 모름</p></div>
+    <div class="arrow">→</div>
+    <div class="card okf" style="padding:24px 30px"><h3 style="margin:0">v0.2 출처·신뢰도 필드</h3><p><code>sources</code> · <code>generated</code> · <code>verified</code> · <code>stale_after</code></p></div>
+
+    <div class="card wiki" style="padding:24px 30px"><h3 style="margin:0">도구마다 따로 만듦</h3><p>만든 도구 안에서만 읽힘</p></div>
+    <div class="arrow">→</div>
+    <div class="card okf" style="padding:24px 30px"><h3 style="margin:0">만드는 쪽 · 쓰는 쪽 분리</h3><p>어떤 도구끼리도 주고받기 가능</p></div>
+  </div>
+  <div class="fill"></div>
+  <p style="font-size:22px;color:var(--ink-3)">그 밖의 한계: 규모(원본 ~100개, 페이지 수백 개까지 적당) · 이미지 처리 · 사실 판단은 사람 몫</p>
+  <div class="foot"><span>LLM-Wiki &amp; OKF</span><span class="pg"></span></div>
+</section>
+
+<!-- 10. OKF background statement -->
+<section class="slide dark" data-skip>
+  <div class="eyebrow" style="color:#f0a46b">6 · OKF 배경</div>
+  <div class="fill"></div>
+  <p class="quote" style="color:var(--dark-ink);font-size:58px">부족한 건 새로운 서비스가 아니라<br><span style="color:#f0a46b">형식</span>이다.</p>
+  <p class="quote-en">“What’s missing is a format, not another service.” — Google Cloud</p>
+  <div class="fill"></div>
+  <div class="grid g4" style="gap:22px">
+    <div><h3 style="color:var(--dark-ink);font-size:26px">지식이 흩어짐</h3><p style="font-size:21px">카탈로그, 위키, 드라이브, 코드 주석, “선배 엔지니어의 머릿속”</p></div>
+    <div><h3 style="color:var(--dark-ink);font-size:26px">같은 일 반복</h3><p style="font-size:21px">에이전트마다 맥락 수집을 처음부터</p></div>
+    <div><h3 style="color:var(--dark-ink);font-size:26px">도구에 갇힘</h3><p style="font-size:21px">Notion, Confluence 등 각자의 형식</p></div>
+    <div><h3 style="color:var(--dark-ink);font-size:26px">구현이 제각각</h3><p style="font-size:21px">LLM-Wiki 구현끼리 호환 안 됨</p></div>
+  </div>
+  <div class="foot"><span>Google Cloud Data Analytics / BigQuery 팀 · Apache-2.0 · 2026.06 v0.1 → v0.2</span><span class="pg"></span></div>
+</section>
+
+<!-- 11. Design principles -->
+<section class="slide">
+  <div class="eyebrow okf">6 · 설계 원칙</div>
+  <h2>부족한 건 서비스가 아니라 <span class="o">형식</span>이다</h2>
+  <div class="grid g3">
+    <div class="card okf"><div class="big o">1</div><h3 style="margin-top:20px">최소한의 규칙</h3><p>호환에 꼭 필요한 부분만 정하고 내용 구성은 정하지 않는다.</p><p style="margin-top:14px"><b>필수 필드는 <code>type</code> 하나</b></p></div>
+    <div class="card okf"><div class="big o">2</div><h3 style="margin-top:20px">만드는 쪽 · 쓰는 쪽 독립</h3><p>사람·파이프라인·LLM 누가 만들든, 뷰어·검색·에이전트 누구나 읽는다.</p><p style="margin-top:14px"><b>“형식이 곧 계약”</b></p></div>
+    <div class="card okf"><div class="big o">3</div><h3 style="margin-top:20px">플랫폼이 아닌 형식</h3><p>특정 클라우드·DB·모델·에이전트 프레임워크에 묶이지 않는다.</p><p style="margin-top:14px"><b>SDK · 런타임 없음</b></p></div>
+  </div>
+  <div class="fill"></div>
+  <p>Google Cloud(BigQuery 팀) · Apache-2.0 — 답은 <b>“그냥 Markdown, 그냥 파일, 그냥 YAML”</b>. 텍스트 편집기로 만들고, Git으로 관리한다.</p>
+  <div class="foot"><span>LLM-Wiki &amp; OKF</span><span class="pg"></span></div>
+</section>
+
+<!-- 12. Structure -->
+<section class="slide alt">
+  <div class="eyebrow okf">7 · 구조와 문서 형식</div>
+  <h2>폴더 = 번들, 파일 = 지식, 경로 = ID</h2>
+  <div style="display:grid;grid-template-columns:1fr 1.15fr;gap:32px" class="fill">
+    <pre style="font-size:19px"><span class="c"># Bundle (배포 단위)</span>
+sales/
+├── <span class="k">index.md</span>        <span class="c">← 예약: 목차</span>
+├── <span class="k">log.md</span>          <span class="c">← 예약: 변경 이력</span>
+├── tables/
+│   ├── index.md
+│   ├── <span class="s">orders.md</span>   <span class="c">← ID: tables/orders</span>
+│   └── <span class="s">customers.md</span>
+└── metrics/
+    └── <span class="s">weekly_active_users.md</span></pre>
+    <pre style="font-size:19px"><span class="c">---  # YAML Frontmatter</span>
+<span class="k">type</span>: BigQuery Table        <span class="c"># ← 유일한 필수</span>
+<span class="k">title</span>: Orders
+<span class="k">description</span>: One row per order.
+<span class="k">tags</span>: [sales, revenue]
+<span class="c">---  # 이하 자유 Markdown</span>
+
+<span class="h"># Schema</span>
+| order_id    | STRING | ... |
+| customer_id | STRING | FK  |
+
+<span class="h"># Joins</span>
+Joined with [customers](<span class="s">/tables/customers.md</span>)
+on `customer_id`.</pre>
+  </div>
+  <p style="margin-top:24px">링크는 <b>일반 Markdown 링크</b>, <code>/</code>로 시작하는 번들 기준 경로 권장. 관계 종류는 <b>주변 문장으로</b> 설명 → 폴더보다 풍부한 지식 그래프.</p>
+  <div class="foot"><span>LLM-Wiki &amp; OKF</span><span class="pg"></span></div>
+</section>
+
+<!-- 13. Provenance v0.2 -->
+<section class="slide">
+  <div class="eyebrow okf">8 · v0.2 출처 · 신뢰도 · 유효기간</div>
+  <h2><code style="font-size:.9em" class="o">human:</code> 하나로 “AI가 쓴 문서”와 “사람이 확인한 문서”를 구분</h2>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:36px" class="fill">
+    <div class="trust">
+      <div class="row"><div><h3 style="margin:0;font-size:26px">unverified</h3><div class="meter"><i class="on"></i><i></i><i></i></div></div><p><code>verified</code> 없음 — 아무도 확인 안 함</p></div>
+      <div class="row"><div><h3 style="margin:0;font-size:26px">machine-confirmed</h3><div class="meter"><i class="on"></i><i class="on"></i><i></i></div></div><p><code>process:</code> 등 자동 검사만 통과</p></div>
+      <div class="row" style="border-color:var(--okf)"><div><h3 style="margin:0;font-size:26px" class="o">human-reviewed</h3><div class="meter"><i class="on"></i><i class="on"></i><i class="on"></i></div></div><p><code>human:</code> 검증이 하나라도 있음</p></div>
+      <p style="font-size:21px;color:var(--ink-3)">읽는 쪽은 등급에 따라 다르게 다룸 — 예: 미검증 문서는 “참고용” 표시</p>
+    </div>
+    <pre style="font-size:19px"><span class="k">sources</span>:                  <span class="c"># 어디서 왔나</span>
+  - id: ga4-schema
+    resource: https://developers...
+<span class="k">generated</span>:                <span class="c"># 누가 만들었나</span>
+  { by: reference_agent/gemini-2.5-pro,
+    at: 2026-06-20T22:53:05Z }
+<span class="k">verified</span>:                 <span class="c"># 누가 확인했나</span>
+  - { by: <span class="s">human:ahormati</span> }
+  - { by: process:finance-nightly }
+<span class="k">status</span>: stable            <span class="c"># draft|stable|deprecated</span>
+<span class="k">stale_after</span>: 2026-09-23   <span class="c"># 이후엔 오래된 정보</span></pre>
+  </div>
+  <div class="foot"><span>숫자의 신뢰: Attested Computation — “이 숫자는 승인된 방법으로 계산했나?” (OKF는 기록·확인만, 실행은 안 함)</span><span class="pg"></span></div>
+</section>
+
+<!-- 14. Usage -->
+<section class="slide alt" data-skip>
+  <div class="eyebrow okf">9 · 사용 방법</div>
+  <h2>누구나 만들고, 누구나 읽는다</h2>
+  <div class="flow" style="margin-bottom:40px">
+    <div class="card"><div class="num">만드는 쪽 · PRODUCER</div><p>사람(직접 작성) · AI 에이전트 · Google ADK · LangChain · Dataplex · Unity Catalog · Collibra</p></div>
+    <div class="arrow">→</div>
+    <div class="card okf" style="flex:0 0 280px;display:flex;flex-direction:column;justify-content:center;text-align:center"><h3 class="o" style="font-size:34px">OKF 번들</h3><p>형식 = 계약</p></div>
+    <div class="arrow">→</div>
+    <div class="card"><div class="num">쓰는 쪽 · CONSUMER</div><p>Obsidian · Notion · MkDocs · Hugo · LLM 에이전트 · 검색 인덱스 · Knowledge Catalog</p></div>
+  </div>
+  <div class="grid g2">
+    <div>
+      <h3>에이전트의 점진적 탐색</h3>
+      <p><code>/index.md</code> → <code>/tables/index.md</code> → <code>/tables/orders.md</code> → 링크 따라 <code>customers.md</code><br>번들 전체를 넣지 않고 <b>필요한 만큼만</b> 읽는다.</p>
+    </div>
+    <div>
+      <h3>공식 도구 (Reference Agent)</h3>
+      <p><b>enrich</b> — BigQuery를 훑어 테이블마다 문서 초안 + 웹 문서로 보강<br><b>visualize</b> — 번들을 서버 없는 그래프 HTML(<code>viz.html</code>)로</p>
+    </div>
+  </div>
+  <div class="foot"><span>도구 없이도 가능: 폴더 만들고 → <code>type</code> 있는 .md 쓰고 → 링크 걸고 → Git/tar로 공유</span><span class="pg"></span></div>
+</section>
+
+<!-- 15. Conformance statement -->
+<section class="slide dark" data-skip>
+  <div class="eyebrow" style="color:#f0a46b">9 · 적합성 규칙</div>
+  <div class="fill"></div>
+  <p class="quote" style="font-size:72px;color:var(--dark-ink)">만들기는 <span style="color:#f0a46b">쉽게</span>,<br>읽기는 <span style="color:#7fa2ff">너그럽게</span>.</p>
+  <div class="fill"></div>
+  <div class="grid g2" style="gap:56px">
+    <div>
+      <h3 style="color:#f0a46b">번들 (만드는 쪽) — 필수 3가지</h3>
+      <p>① 모든 일반 <code>.md</code>에 읽을 수 있는 YAML Frontmatter<br>② 비어 있지 않은 <code>type</code><br>③ <code>index.md</code>·<code>log.md</code>가 있다면 정해진 형식</p>
+    </div>
+    <div>
+      <h3 style="color:#7fa2ff">읽는 쪽 — 거부하면 안 된다</h3>
+      <p>모르는 <code>type</code>·필드, 깨진 링크, 없는 <code>index.md</code> 때문에 <b>거부 금지</b>. 모르는 필드는 지우지 말고 보존.</p>
+    </div>
+  </div>
+  <div class="foot"><span>v0.2는 “완성된 표준이 아니라 시작점” — 하위 호환을 지키며 확장 중</span><span class="pg"></span></div>
+</section>
+
+<!-- 16. Final comparison -->
+<section class="slide" data-skip>
+  <div class="eyebrow">10 · 정리</div>
+  <h2>LLM-Wiki vs OKF</h2>
+  <table style="font-size:22px">
+    <tr><th style="width:18%">구분</th><th style="width:41%" class="w">LLM-Wiki</th><th style="width:41%" class="o">OKF</th></tr>
+    <tr><td>정체</td><td>지식 관리 <b>패턴</b></td><td>파일 <b>형식 표준</b></td></tr>
+    <tr><td>만든 곳</td><td>Andrej Karpathy (개인)</td><td>Google Cloud (Data Analytics / BigQuery)</td></tr>
+    <tr><td>해결한 문제</td><td>위키 방치, RAG의 지식 미축적</td><td>지식 분산, 도구 종속, 구현 제각각</td></tr>
+    <tr><td>구조</td><td>Raw / Wiki / Schema 3개 층</td><td>Bundle / Concept (경로 = ID)</td></tr>
+    <tr><td>동작</td><td>Ingest · Query · Lint</td><td>형식만 정의, 동작은 정하지 않음</td></tr>
+    <tr><td>필수 규칙</td><td>없음 (전부 선택)</td><td><code>type</code> 필드 하나</td></tr>
+    <tr><td>신뢰도</td><td>규칙 없음</td><td><code>sources</code> · <code>generated</code> · <code>verified</code> · <code>stale_after</code></td></tr>
+  </table>
+  <div class="foot"><span>LLM-Wiki &amp; OKF</span><span class="pg"></span></div>
+</section>
+
+<!-- 17. Key messages -->
+<section class="slide alt">
+  <div class="eyebrow">핵심 메시지</div>
+  <h2>세 가지만 기억하기</h2>
+  <div class="grid g3 fill">
+    <div class="card wiki"><div class="big w">01</div><h3 style="margin-top:24px">LLM-Wiki</h3><p>지식을 “질문할 때마다 찾는 것”에서 <b>“미리 정리해 쌓아 두는 것”</b>으로 바꿨다.</p></div>
+    <div class="card okf"><div class="big o">02</div><h3 style="margin-top:24px">OKF</h3><p>새 서비스가 아니라 <b>“그냥 Markdown 파일”</b>이라는 최소한의 형식으로 호환 문제를 풀었다.</p></div>
+    <div class="card okf"><div class="big o">03</div><h3 style="margin-top:24px">v0.2의 의미</h3><p>AI가 문서를 대량으로 만드는 시대에 <b>“누가 썼고, 누가 확인했고, 언제까지 유효한가”</b>를 표시하는 표준.</p></div>
+  </div>
+  <div class="foot"><span>LLM-Wiki &amp; OKF</span><span class="pg"></span></div>
+</section>
+
+<!-- 18. Q&A -->
+<section class="slide" data-skip>
+  <div class="eyebrow">예상 질문</div>
+  <h2>Q &amp; A</h2>
+  <div class="grid g2" style="gap:24px 48px">
+    <div><h3 style="font-size:26px">RAG를 대체하나?</h3><p>개인·팀 규모는 목차만으로 충분한 경우가 많다. 커지면 검색이 필요 — <b>보완 관계</b>.</p></div>
+    <div><h3 style="font-size:26px">Google Cloud에서만 쓰나?</h3><p>아니다. <b>벤더 중립</b>, Apache-2.0. 그냥 Markdown이라 어디서든 열린다.</p></div>
+    <div><h3 style="font-size:26px">SDK가 필요한가?</h3><p>필요 없다. 텍스트 편집기로도 만든다. 공식 도구는 생성·시각화를 도울 뿐.</p></div>
+    <div><h3 style="font-size:26px">AI가 쓴 문서를 어떻게 믿나?</h3><p><code>verified</code>에 <code>human:</code> 기록이 있으면 <b>사람 검토 완료</b> 등급, 없으면 미검증.</p></div>
+    <div><h3 style="font-size:26px">정식 표준인가?</h3><p>아직 v0.2. Google도 <b>“시작점”</b>이라고 밝혔다.</p></div>
+  </div>
+  <div class="foot"><span>LLM-Wiki &amp; OKF</span><span class="pg"></span></div>
+</section>
+
+<!-- 19. References -->
+<section class="slide dark">
+  <div class="eyebrow" style="color:#7fa2ff">참고 자료</div>
+  <h2 style="color:var(--dark-ink)">감사합니다 · Q&amp;A</h2>
+  <div class="fill"></div>
+  <div class="grid g2" style="gap:40px">
+    <div>
+      <h3 style="color:var(--dark-ink);font-size:24px">1차 출처</h3>
+      <p style="font-size:20px">Karpathy, <i>LLM Wiki</i> (GitHub gist)<br>gist.github.com/karpathy/442a6bf555914893e9891c11519de94f</p>
+      <p style="font-size:20px;margin-top:12px">Google Cloud Blog — How the Open Knowledge Format can improve data sharing</p>
+      <p style="font-size:20px;margin-top:12px">OKF 스펙 v0.2 · github.com/GoogleCloudPlatform/open-knowledge-format</p>
+    </div>
+    <div>
+      <h3 style="color:var(--dark-ink);font-size:24px">2차 출처 (해설·보도)</h3>
+      <p style="font-size:20px">VentureBeat · Techstrong.ai · MindStudio · Agentic AI Docs · Towards AI</p>
+    </div>
+  </div>
+  <div class="foot"><span>08 송예지 · LLM-Wiki &amp; OKF 기술 조사</span><span class="pg"></span></div>
+</section>
+
+</div>
+</div>
+</div>
+<button class="nav" id="prev" aria-label="이전 슬라이드">‹</button>
+<button class="nav" id="next" aria-label="다음 슬라이드">›</button>
+<div id="hint">← → 키 · 스와이프 · F 전체화면</div>
+
+<script>
+(function () {
+  const stage = document.getElementById('stage');
+  const track = document.getElementById('track');
+  const bar = document.getElementById('progress');
+  // slides marked data-skip are kept in the file but left out of the talk (remove the attribute to show them again)
+  track.querySelectorAll('[data-skip]').forEach(s => s.remove());
+  const slides = Array.from(track.children);
+  const total = slides.length;
+  let i = 0;
+
+  slides.forEach((s, n) => {
+    const pg = s.querySelector('.pg');
+    if (pg) pg.textContent = (n + 1) + ' / ' + total;
+  });
+
+  function fit() {
+    const k = Math.min(window.innerWidth / 1600, window.innerHeight / 900);
+    stage.style.transform = 'translate(-50%, -50%) scale(' + k + ')';
+  }
+
+  function go(n) {
+    i = Math.max(0, Math.min(total - 1, n));
+    track.style.transform = 'translateX(' + (-1600 * i) + 'px)';
+    bar.style.width = ((i + 1) / total * 100) + '%';
+    // OKF part gets the OKF color
+    bar.style.background = slides[i].querySelector('.eyebrow.okf') ? 'var(--okf)' : 'var(--wiki)';
+    history.replaceState(null, '', '#' + (i + 1));
+  }
+
+  document.addEventListener('keydown', e => {
+    if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); go(i + 1); }
+    else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); go(i - 1); }
+    else if (e.key === 'Home') go(0);
+    else if (e.key === 'End') go(total - 1);
+    else if (e.key === 'f' || e.key === 'F') {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+      else document.exitFullscreen();
+    }
+  });
+  document.getElementById('prev').onclick = () => go(i - 1);
+  document.getElementById('next').onclick = () => go(i + 1);
+
+  let x0 = null;
+  document.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
+  document.addEventListener('touchend', e => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0;
+    if (Math.abs(dx) > 50) go(i + (dx < 0 ? 1 : -1));
+    x0 = null;
+  });
+
+  window.addEventListener('resize', fit);
+  fit();
+  const start = parseInt(location.hash.slice(1), 10);
+  track.style.transition = 'none';
+  go(isNaN(start) ? 0 : start - 1);
+  requestAnimationFrame(() => { track.style.transition = ''; });
+  setTimeout(() => { document.getElementById('hint').style.opacity = 0; }, 4000);
+})();
+</script>
+</body>
+</html>
