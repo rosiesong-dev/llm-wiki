@@ -8,7 +8,7 @@
 
 | 층 | 위치 | 규칙 |
 |---|---|---|
-| ① Raw sources (원본) | `storage/raw/confluence/{스페이스 키}/`, `storage/raw/slack/{채널명}/` | **절대 수정하지 않는다.** 다시 수집할 때만 덮어쓴다 |
+| ① Raw sources (원본) | `storage/raw/confluence/{스페이스 키}/`, `storage/raw/slack/{채널명}/`, `storage/raw/jira/{프로젝트 키}/`, `storage/raw/repos/{레포}/` (Git clone) | **절대 수정하지 않는다.** 다시 수집할 때만 덮어쓴다 |
 | ② Wiki (위키) | `storage/wiki/` | LLM이 쓰고 계속 고친다. 사람은 읽고 검토한다 |
 | ③ Schema (규칙) | `AGENTS.md` (이 파일) | 위키 구조·작성 규칙·작업 순서 |
 
@@ -21,7 +21,7 @@
 | `entity` | `entities/` | 사람·팀·시스템·도구 (대상 1개 = 페이지 1개) | 홍길동, Jira, Kafka |
 | `concept` | `concepts/` | 주제·용어·아이디어 | 메시지 큐, 목업 UI |
 | `comparison` | `comparisons/` | 두 개 이상을 표로 비교 | Kafka vs RabbitMQ |
-| `summary` | `summaries/{meetings,slack,issues,knowledge}/` | **원본 1개당 요약 1개** (회의록 1건, Slack 하루) | 2026-10-26 … 회의록, Slack #dev 2026-10-27 |
+| `summary` | `summaries/{meetings,slack,issues,repos,knowledge}/` | **원본 1개당 요약 1개** (회의록 1건, Slack 하루, Jira 에픽·중요 이슈 1건, Git 레포 1개 스냅샷) | 2026-10-26 … 회의록, Slack #dev 2026-10-27 |
 
 ## 3. Frontmatter
 
@@ -29,7 +29,7 @@
 ---
 title: 홍길동                 # 페이지 이름 = [[링크]] 대상. 파일명도 이 값
 type: entity                 # 위 6가지 중 하나 (필수)
-category: meetings           # summary일 때만: meetings / slack / issues / knowledge
+category: meetings           # summary일 때만: meetings / slack / issues / repos / knowledge
 summary: 프로젝트 팀원. ...    # index.md에 쓰이는 한 줄 요약 (필수로 채운다)
 tags: [person]
 aliases: [U0XXXXXXXXX]       # 다른 이름 (Slack ID, 영문명, 계정명) - 링크·검색에 사용
@@ -97,9 +97,15 @@ updated: '2026-10-27'         # 저장 시 자동
 
 ## 9. Claude Code 스킬 (`.claude/skills/`)
 
+- 반영 대상 원본 목록: `.claude/skills/repo-sync/sources.txt` (`git org:<조직>` · `git owner/repo` · `jira <키>` · `confluence <키>`)
+- 원본별 반영 기준점: `storage/sync-state.json` (Git 커밋 · Jira `updated` · Confluence 동기화 날짜). 스킬이 반영 후 갱신한다
+- Claude Code가 손으로 쓴 페이지는 `python main.py reindex-wiki`로 `index.md`에 반영한다
+
 | 사용자가 이렇게 말하면 | 스킬 | 하는 일 |
 |---|---|---|
-| "위키 최신화해줘", "슬랙 반영해줘", "컨플루언스 반영해줘" | `source-sync` | 마지막 반영 이후 새 원본만 수집 → 위키 생성 → 원본 대조 검토 → lint → 보고 |
+| "레포 변경내용 반영해줘", "지라 반영해줘", "컨플루언스 반영해줘" | `repo-sync` | Git 레포(조직 전체 가능)·Jira·Confluence에서 반영 기준점(`storage/sync-state.json`) 이후 변경분만 위키에 반영 |
+| "슬랙 반영해줘" | `source-sync` | Slack에서 마지막으로 받은 날짜 이후 대화만 수집 → 요약 → 원본 대조 검토 |
+| "위키 최신화해줘" | `repo-sync` → `source-sync` | 위 둘을 차례로 실행 |
 | "브랜치 최신화 해줘", "main이랑 맞춰줘" | `git-sync-main` | 작업 브랜치 ⇄ main 양방향 merge·push |
 | "프로젝트 환경 구축", "개발 환경 세팅해줘" | `dev-env-setup` | `repos.txt`의 모듈 레포를 이 위키와 같은 상위 폴더에 clone하고 `~/.claude/CLAUDE.md`에 위치 등록 |
 
