@@ -342,7 +342,9 @@ python main.py chat   # interactive mode
 bash tools/sync_repos.sh                        # sources.txt git entries → storage/raw/repos/<repo>/ (clone or fetch)
 bash tools/sync_repos.sh org:my-org             # every non-archived repo in a GitHub org
 GH_USER=my-account bash tools/sync_repos.sh     # pick one of several gh accounts without switching the active one
-python main.py fetch-jira --project DEV --days 7   # → storage/raw/jira/DEV/<KEY>.json (Jira Server, credential store account)
+python main.py fetch-jira                        # JIRA_PROJECTS → storage/raw/jira/<KEY>/<ISSUE>.md + _index.md, change report _last-sync.md
+python main.py fetch-jira --project DEV,OPS --days 7   # pick projects / only recently updated tickets
+# auth: JIRA_TOKEN (PAT, Bearer) in .env, otherwise the credential-store account. 401/403 are never retried
 python main.py reindex-wiki                     # refresh index.md after pages were edited by hand / Claude Code
 ```
 
@@ -374,6 +376,7 @@ Opening this repository in Claude Code loads these skills. Say the phrase (Korea
 | Say | Skill | What it does |
 |---|---|---|
 | "레포 변경내용 반영해줘" / "sync repos" | `repo-sync` | For Git repos (a whole GitHub org with `org:<name>`), Jira and Confluence, read only what changed since the last sync point (`storage/sync-state.json`) and update the wiki. Sources are listed in `.claude/skills/repo-sync/sources.txt` |
+| "지라 확인해줘" / "sync jira" | `jira-sync` | Fetch tickets of every project in `JIRA_PROJECTS` into `storage/raw/jira/<KEY>/` as Markdown and report new tickets, status changes and new comments (wiki pages only on request) |
 | "슬랙 반영해줘" / "sync slack" | `source-sync` | Collect only Slack messages newer than the last collected day → build wiki → **check summaries against the raw source** → lint → report |
 | "위키 최신화해줘" | `repo-sync` → `source-sync` | Both of the above, in order |
 | "브랜치 최신화 해줘" / "sync with main" | `git-sync-main` | Merge `origin/main` into the work branch and fast-forward `main` to it, then push (never forces) |
