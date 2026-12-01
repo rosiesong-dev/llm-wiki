@@ -379,12 +379,13 @@ def run_lint(config: AppConfig) -> None:
     table.add_column("대상", style="white")
     broken = [f"{p} → {', '.join(ls)}" for p, ls in report.broken_links.items()]
     for name, items in [("깨진 링크 (없는 페이지로 연결)", broken), ("고아 페이지 (들어오는 링크 없음)", report.orphans),
-                        ("한 줄 요약 없음", report.no_summary), ("출처 없는 엔티티·개념", report.unsourced)]:
+                        ("한 줄 요약 없음", report.no_summary), ("출처 없는 엔티티·개념", report.unsourced),
+                        ("민감 정보 의심 (이메일·IP·토큰)", report.sensitive)]:
         table.add_row(name, str(len(items)), "\n".join(items[:15]) + (" ..." if len(items) > 15 else ""))
     console.print(table)
     WikiLog(config.wiki_storage_path).append("lint", f"구조 점검 - 문제 {report.issue_count}건", [
         f"깨진 링크 {sum(len(v) for v in report.broken_links.values())}건, 고아 페이지 {len(report.orphans)}건, "
-        f"요약 없음 {len(report.no_summary)}건, 출처 없음 {len(report.unsourced)}건",
+        f"요약 없음 {len(report.no_summary)}건, 출처 없음 {len(report.unsourced)}건, 민감 정보 {len(report.sensitive)}건",
     ])
 
 def run_chat(config: AppConfig) -> None:
