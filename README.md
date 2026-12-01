@@ -341,6 +341,7 @@ python main.py chat   # interactive mode
 ```powershell
 python main.py lint    # broken links, orphan pages, missing one-line summaries, unsourced entities/concepts
 ```
+> Lint also flags sensitive values (emails, IP addresses, API tokens) that must not be copied into the wiki (`AGENTS.md` §8).
 > Lint only finds structural problems. Whether the content is true is judged by a human against the sources (`storage/raw/`).
 
 ### 9) Issue new tickets with RAG knowledge
@@ -354,6 +355,20 @@ python main.py ticket "결제 큐 비동기 전환 이슈" --provider jira
 
 > [!TIP]
 > The global option `--backend gemini|gemma|claude` overrides `LLM_BACKEND` in `.env`.
+
+---
+
+## 🧩 Claude Code Skills (`.claude/skills/`)
+
+Opening this repository in Claude Code loads these skills. Say the phrase (Korean or English) and Claude follows the skill's procedure.
+
+| Say | Skill | What it does |
+|---|---|---|
+| "위키 최신화해줘" / "sync sources" | `source-sync` | Collect only Confluence/Slack sources newer than the last ingest → build wiki → **check summaries against the raw source** → lint → report |
+| "브랜치 최신화 해줘" / "sync with main" | `git-sync-main` | Merge `origin/main` into the work branch and fast-forward `main` to it, then push (never forces) |
+| "개발 환경 세팅해줘" / "setup dev env" | `dev-env-setup` | Clone the module repos listed in `repos.txt` (`owner/repo`) next to this wiki and register their paths in `~/.claude/CLAUDE.md` (after your confirmation) |
+
+Manual edits to wiki pages are recorded first in `storage/logs/wiki-log-YYYY-MM.md` (provenance; see `AGENTS.md` §8).
 
 ---
 
