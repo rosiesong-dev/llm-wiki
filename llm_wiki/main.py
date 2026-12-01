@@ -225,44 +225,23 @@ def run_sync(config: AppConfig, mock: bool = False) -> None:
         ConfluenceClient.save_raw_pages(raw_confluence_dir, pages)
         console.print(f"[green]✓ Confluence [{space_key}] 스페이스로부터 {len(pages)}개 문서 수집 완료[/green]")
 
-JIRA_FETCH_FIELDS = [
-    "summary", "description", "issuetype", "status", "priority", "resolution", "resolutiondate",
-    "labels", "components", "fixVersions", "parent", "subtasks", "issuelinks",
-    "assignee", "reporter", "created", "updated", "comment",
-]
+def run_fetch_jira(config: AppConfig, projects: Optional[str] = None, days: Optional[int] = None) -> None:
+    """Jira 티켓을 storage/raw/jira/{프로젝트 키}/{이슈 키}.md + _index.md 로 받고 변경 보고 (원본 ①층, 손으로 고치지 않음)"""
+    import os
+    from llm_wiki.jira_sync import JiraAuthError, jira_projects, sync_projects
 
-def run_fetch_jira(config: AppConfig, project: Optional[str] = None, days: Optional[int] = None,
-                   jql: Optional[str] = None) -> None:
-    """Jira 이슈를 storage/raw/jira/{프로젝트 키}/{이슈 키}.json 으로 수집 (원본 ①층, 다시 받을 때만 덮어씀)"""
-    try:
-        from llm_wiki.jira_mcp import JIRA_BASE_URL, jira   # 사내 Jira Server 클라이언트 (자격 증명 관리자 계정)
-    except ImportError as e:
-        console.print(f"[red]Jira 클라이언트를 불러오지 못했습니다 ({e}). 'pip install -r requirements.txt'를 먼저 실행하세요.[/red]")
+    base_url = (config.jira_base_url or os.getenv("LLM_WIKI_JIRA_BASE_URL", "")).rstrip("/")
+    if not base_url or "your-domain" in base_url:
+        console.print("[red].env 에 JIRA_BASE_URL 을 넣어 주세요.[/red]")
         return
-
-    project = project or config.jira_project_key
-    if not jql:
-        jql = f"project = {project}" + (f" AND updated >= -{days}d" if days else "") + " ORDER BY updated ASC"
-    console.print(f"[cyan]Jira 수집: {JIRA_BASE_URL}  JQL: {jql}[/cyan]")
-
-    raw_jira_dir = config.raw_storage_path / "jira"
-    start, saved, latest = 0, 0, ""
-    while True:
-        data = jira.request("POST", "/search", json={
-            "jql": jql, "startAt": start, "maxResults": 50, "fields": JIRA_FETCH_FIELDS,
-        })
-        issues = data.get("issues", [])
-        for issue in issues:
-            key = issue.get("key", "")
-            out = raw_jira_dir / key.split("-")[0] / f"{key}.json"
-            out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_text(json.dumps(issue, ensure_ascii=False, indent=2), encoding="utf-8")
-            saved += 1
-            latest = max(latest, issue.get("fields", {}).get("updated") or "")
-        start += len(issues)
-        if not issues or start >= data.get("total", 0):
-            break
-    console.print(f"[green]✓ Jira 이슈 {saved}건 저장 (경로: {raw_jira_dir}, 가장 최근 updated: {latest or '-'})[/green]")
+    keys = [k.strip() for k in projects.split(",") if k.strip()] if projects else jira_projects(config.jira_project_key)
+    try:
+        report = sync_projects(base_url, config.raw_storage_path / "jira", keys, days)
+    except JiraAuthError as e:
+        console.print(f"[red]{e}[/red]")
+        return
+    console.print(report)
+    console.print(f"[green]✓ 보고서: {config.raw_storage_path / 'jira' / '_last-sync.md'}[/green]")
 
 def run_reindex_wiki(config: AppConfig) -> None:
     """손으로(또는 Claude Code가) 고친 위키 페이지를 index.md에 반영"""
@@ -544,10 +523,9 @@ def main() -> None:
     sync_p.add_argument("--mock", action="store_true", help="샘플 데이터 시뮬레이션 수집")
 
     # fetch-jira
-    jira_p = subparsers.add_parser("fetch-jira", help="Jira 이슈를 storage/raw/jira/{프로젝트 키}/에 수집 (사내 Jira Server)")
-    jira_p.add_argument("--project", default=None, help="프로젝트 키 (기본값: .env의 JIRA_PROJECT_KEY)")
-    jira_p.add_argument("--days", type=int, default=None, help="최근 N일 안에 바뀐 이슈만 (기본값: 전체)")
-    jira_p.add_argument("--jql", default=None, help="JQL 직접 지정 (--project·--days 무시)")
+    jira_p = subparsers.add_parser("fetch-jira", help="Jira 티켓을 storage/raw/jira/{프로젝트 키}/에 Markdown으로 받고 변경 보고")
+    jira_p.add_argument("--project", default=None, help="프로젝트 키, 쉼표로 여러 개 (기본값: .env의 JIRA_PROJECTS → JIRA_PROJECT_KEY)")
+    jira_p.add_argument("--days", type=int, default=None, help="최근 N일 안에 바뀐 티켓만 (기본값: 전체, _index.md는 전체일 때만 갱신)")
 
     # reindex-wiki
     subparsers.add_parser("reindex-wiki", help="손으로 고친 위키 페이지를 index.md에 반영 (RAG 인덱스는 'index')")
@@ -614,7 +592,7 @@ def main() -> None:
     elif args.command == "sync":
         run_sync(config, mock=args.mock)
     elif args.command == "fetch-jira":
-        run_fetch_jira(config, project=args.project, days=args.days, jql=args.jql)
+        run_fetch_jira(config, projects=args.project, days=args.days)
     elif args.command == "reindex-wiki":
         run_reindex_wiki(config)
     elif args.command == "build-wiki":
