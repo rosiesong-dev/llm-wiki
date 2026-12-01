@@ -44,7 +44,7 @@ cat storage/sync-state.json 2>/dev/null || echo '{}'        # 없으면 처음 �
 | 원본 | 명령 | 저장 위치 |
 |---|---|---|
 | Git | `bash tools/sync_repos.sh` (여러 gh 계정이면 `GH_USER=<계정> bash tools/sync_repos.sh`) | `storage/raw/repos/<레포>/` |
-| Jira | `python main.py fetch-jira --project <키> --days <기준일부터 오늘까지 일수+1>` (처음이면 `--days` 생략) | `storage/raw/jira/<키>/<이슈 키>.json` |
+| Jira | `jira-sync` 스킬 1~2단계 (`python main.py fetch-jira --project <키>`) | `storage/raw/jira/<키>/<이슈 키>.md`, `_index.md`, 변경 보고 `_last-sync.md` |
 | Confluence | `python main.py sync` | `storage/raw/confluence/<스페이스>/` |
 
 - `sync_repos.sh`가 `org:<조직>`을 레포 목록으로 펼친다. sources.txt에 없던 새 레포가 나오면 "새 레포"로 따로 보고한다.
@@ -61,7 +61,7 @@ git -C $R diff --stat $BASE..origin/$BR
 - **영향 없음**: 코드 내부 수정, 테스트, 포맷 변경. log에 건수만 적는다
 - 영향 있는 파일은 diff만 보지 말고 현재 파일 전체(`git -C $R show origin/$BR:<경로>`)를 읽는다.
 
-**Jira** — 기준 `updated` 이후 바뀐 이슈(`storage/raw/jira/<키>/*.json` 중 `fields.updated` > 기준):
+**Jira** — `storage/raw/jira/_last-sync.md`(새 티켓·상태 변경·새 댓글)와, 기준 `updated` 이후 바뀐 티켓(`storage/raw/jira/<키>/*.md` 프론트매터 `updated` > 기준):
 - **영향 있음**: 새 에픽·스토리, 상태 변경(특히 완료·보류), 우선순위 상향, 결정이 담긴 댓글, 다른 이슈·레포와의 연결(issuelinks)
 - **영향 없음**: 라벨·담당자만 바뀐 것, 단순 진행 댓글
 
