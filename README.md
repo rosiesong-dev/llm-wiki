@@ -337,6 +337,15 @@ python main.py chat   # interactive mode
 > Search is **hybrid**: 50% embedding cosine similarity + 50% Korean 2-character keyword match (IDF-weighted). Slack transcript chunks are scaled by 0.85 so curated summary/entity pages rank first (`KEYWORD_WEIGHT`, `TRANSCRIPT_PENALTY` in `llm_wiki/rag/store.py`).
 > The default number of retrieved sections is 8. Small models like gemma3:4b sometimes misread tables (owner · due date); check the source page when you need an exact answer.
 
+### 7-1) Collect Git repos and Jira issues (used by the `repo-sync` skill)
+```bash
+bash tools/sync_repos.sh                        # sources.txt git entries → storage/raw/repos/<repo>/ (clone or fetch)
+bash tools/sync_repos.sh org:my-org             # every non-archived repo in a GitHub org
+GH_USER=my-account bash tools/sync_repos.sh     # pick one of several gh accounts without switching the active one
+python main.py fetch-jira --project DEV --days 7   # → storage/raw/jira/DEV/<KEY>.json (Jira Server, credential store account)
+python main.py reindex-wiki                     # refresh index.md after pages were edited by hand / Claude Code
+```
+
 ### 8) Lint the wiki
 ```powershell
 python main.py lint    # broken links, orphan pages, missing one-line summaries, unsourced entities/concepts
@@ -364,7 +373,9 @@ Opening this repository in Claude Code loads these skills. Say the phrase (Korea
 
 | Say | Skill | What it does |
 |---|---|---|
-| "위키 최신화해줘" / "sync sources" | `source-sync` | Collect only Confluence/Slack sources newer than the last ingest → build wiki → **check summaries against the raw source** → lint → report |
+| "레포 변경내용 반영해줘" / "sync repos" | `repo-sync` | For Git repos (a whole GitHub org with `org:<name>`), Jira and Confluence, read only what changed since the last sync point (`storage/sync-state.json`) and update the wiki. Sources are listed in `.claude/skills/repo-sync/sources.txt` |
+| "슬랙 반영해줘" / "sync slack" | `source-sync` | Collect only Slack messages newer than the last collected day → build wiki → **check summaries against the raw source** → lint → report |
+| "위키 최신화해줘" | `repo-sync` → `source-sync` | Both of the above, in order |
 | "브랜치 최신화 해줘" / "sync with main" | `git-sync-main` | Merge `origin/main` into the work branch and fast-forward `main` to it, then push (never forces) |
 | "개발 환경 세팅해줘" / "setup dev env" | `dev-env-setup` | Clone the module repos listed in `repos.txt` (`owner/repo`) next to this wiki and register their paths in `~/.claude/CLAUDE.md` (after your confirmation) |
 
