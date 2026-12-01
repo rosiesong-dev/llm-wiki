@@ -225,6 +225,50 @@ def run_sync(config: AppConfig, mock: bool = False) -> None:
         ConfluenceClient.save_raw_pages(raw_confluence_dir, pages)
         console.print(f"[green]✓ Confluence [{space_key}] 스페이스로부터 {len(pages)}개 문서 수집 완료[/green]")
 
+JIRA_FETCH_FIELDS = [
+    "summary", "description", "issuetype", "status", "priority", "resolution", "resolutiondate",
+    "labels", "components", "fixVersions", "parent", "subtasks", "issuelinks",
+    "assignee", "reporter", "created", "updated", "comment",
+]
+
+def run_fetch_jira(config: AppConfig, project: Optional[str] = None, days: Optional[int] = None,
+                   jql: Optional[str] = None) -> None:
+    """Jira 이슈를 storage/raw/jira/{프로젝트 키}/{이슈 키}.json 으로 수집 (원본 ①층, 다시 받을 때만 덮어씀)"""
+    try:
+        from llm_wiki.jira_mcp import JIRA_BASE_URL, jira   # 사내 Jira Server 클라이언트 (자격 증명 관리자 계정)
+    except ImportError as e:
+        console.print(f"[red]Jira 클라이언트를 불러오지 못했습니다 ({e}). 'pip install -r requirements.txt'를 먼저 실행하세요.[/red]")
+        return
+
+    project = project or config.jira_project_key
+    if not jql:
+        jql = f"project = {project}" + (f" AND updated >= -{days}d" if days else "") + " ORDER BY updated ASC"
+    console.print(f"[cyan]Jira 수집: {JIRA_BASE_URL}  JQL: {jql}[/cyan]")
+
+    raw_jira_dir = config.raw_storage_path / "jira"
+    start, saved, latest = 0, 0, ""
+    while True:
+        data = jira.request("POST", "/search", json={
+            "jql": jql, "startAt": start, "maxResults": 50, "fields": JIRA_FETCH_FIELDS,
+        })
+        issues = data.get("issues", [])
+        for issue in issues:
+            key = issue.get("key", "")
+            out = raw_jira_dir / key.split("-")[0] / f"{key}.json"
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(json.dumps(issue, ensure_ascii=False, indent=2), encoding="utf-8")
+            saved += 1
+            latest = max(latest, issue.get("fields", {}).get("updated") or "")
+        start += len(issues)
+        if not issues or start >= data.get("total", 0):
+            break
+    console.print(f"[green]✓ Jira 이슈 {saved}건 저장 (경로: {raw_jira_dir}, 가장 최근 updated: {latest or '-'})[/green]")
+
+def run_reindex_wiki(config: AppConfig) -> None:
+    """손으로(또는 Claude Code가) 고친 위키 페이지를 index.md에 반영"""
+    WikiManager(config.wiki_storage_path).update_wiki_index()
+    console.print(f"[green]✓ index.md 갱신: {config.wiki_storage_path / 'index.md'}[/green]")
+
 def run_build_wiki(config: AppConfig) -> None:
     raw_confluence_dir = config.raw_storage_path / "confluence"
     wiki_mgr = WikiManager(config.wiki_storage_path)
@@ -499,6 +543,15 @@ def main() -> None:
     sync_p = subparsers.add_parser("sync", help="Confluence에서 이슈 및 업무 문서 수집")
     sync_p.add_argument("--mock", action="store_true", help="샘플 데이터 시뮬레이션 수집")
 
+    # fetch-jira
+    jira_p = subparsers.add_parser("fetch-jira", help="Jira 이슈를 storage/raw/jira/{프로젝트 키}/에 수집 (사내 Jira Server)")
+    jira_p.add_argument("--project", default=None, help="프로젝트 키 (기본값: .env의 JIRA_PROJECT_KEY)")
+    jira_p.add_argument("--days", type=int, default=None, help="최근 N일 안에 바뀐 이슈만 (기본값: 전체)")
+    jira_p.add_argument("--jql", default=None, help="JQL 직접 지정 (--project·--days 무시)")
+
+    # reindex-wiki
+    subparsers.add_parser("reindex-wiki", help="손으로 고친 위키 페이지를 index.md에 반영 (RAG 인덱스는 'index')")
+
     # build-wiki
     subparsers.add_parser("build-wiki", help="storage/raw/ 원본을 AI로 요약하여 Markdown 위키 생성")
 
@@ -560,6 +613,10 @@ def main() -> None:
         run_build_slack_wiki(config, channel=args.channel, date=args.date, force=args.force, link=not args.no_link)
     elif args.command == "sync":
         run_sync(config, mock=args.mock)
+    elif args.command == "fetch-jira":
+        run_fetch_jira(config, project=args.project, days=args.days, jql=args.jql)
+    elif args.command == "reindex-wiki":
+        run_reindex_wiki(config)
     elif args.command == "build-wiki":
         run_build_wiki(config)
     elif args.command == "index":

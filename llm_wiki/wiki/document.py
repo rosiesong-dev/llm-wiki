@@ -14,12 +14,12 @@ PAGE_TYPES = {
     "summary": "summaries",        # 요약: 원본 1개(회의록 1건, Slack 하루 등)당 요약 페이지
 }
 # 요약 페이지의 원본 종류 → summaries/ 하위 폴더
-SUMMARY_CATEGORIES = ("meetings", "slack", "issues", "knowledge")
+SUMMARY_CATEGORIES = ("meetings", "slack", "issues", "repos", "knowledge")
 
 class WikiFrontmatter(BaseModel):
     title: str
     type: str = "summary"
-    category: str = "knowledge"      # summary 페이지의 원본 종류 (meetings / slack / issues / knowledge)
+    category: str = "knowledge"      # summary 페이지의 원본 종류 (meetings / slack / issues / repos / knowledge)
     tags: List[str] = []
     source_id: Optional[str] = None
     summary: Optional[str] = None    # index.md에 쓰이는 한 줄 요약

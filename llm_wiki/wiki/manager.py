@@ -18,7 +18,8 @@ INDEX_SECTIONS = [
     ("comparison", None, "⚖️ 비교 (Comparisons)", "두 개 이상을 나란히 비교"),
     ("summary", "meetings", "🗓️ 요약 · 회의록 (Summaries / Meetings)", "Confluence 회의록 1건당 1페이지"),
     ("summary", "slack", "💬 요약 · Slack (Summaries / Slack)", "Slack 채널 하루당 1페이지"),
-    ("summary", "issues", "🚨 요약 · 이슈 (Summaries / Issues)", "장애·이슈 분석"),
+    ("summary", "issues", "🚨 요약 · 이슈 (Summaries / Issues)", "Jira 이슈·장애 분석"),
+    ("summary", "repos", "📦 요약 · 레포 (Summaries / Repos)", "Git 레포 1개당 스냅샷 1페이지 (반영 기준 커밋)"),
     ("summary", "knowledge", "📄 요약 · 기타 문서 (Summaries / Knowledge)", "그 외 업무 문서"),
 ]
 
